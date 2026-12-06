@@ -120,6 +120,26 @@ export function buildDirectoryUnion(
   });
 }
 
+/**
+ * Best Directory name for an arbitrary path: the longest registered Directory
+ * that contains it, else undefined (callers fall back to the basename).
+ *
+ * Why: a hooks-only session reports its process cwd (`/root/.hermes`), whose
+ * basename is a dot-directory — a label nobody recognises. The Directory the
+ * operator registered (`Server` → `/root`) is the name they expect to see.
+ */
+export function matchDirectoryNameForPath(
+  target: string,
+  hostDirectories: HostDirectoryEntry[],
+): string | undefined {
+  if (!target) return undefined;
+  const norm = normalizeDirectoryPath(target);
+  const hit = listDirectories(hostDirectories)
+    .filter((d) => norm === d.path || norm.startsWith(d.path.endsWith('/') ? d.path : d.path + '/'))
+    .sort((a, b) => b.path.length - a.path.length)[0];
+  return hit?.name;
+}
+
 /** The union for this host, read fresh from the shared config. */
 export function listDirectories(hostDirectories: HostDirectoryEntry[]): Directory[] {
   return buildDirectoryUnion(readConfig().directories, hostDirectories);

@@ -31,7 +31,10 @@ import {
   TERMINAL_DISABLED_BY_FLAG_REASON,
   WILDCARD_HOSTNAMES,
 } from './constants.js';
+import { matchDirectoryNameForPath } from './directories.js';
 import { FileStateAdapter } from './fileStateAdapter.js';
+import { setDirectoryNameResolver } from './fileWatcher.js';
+import { hostDirectory } from './hostDirectory.js';
 import { setSilentSessionsShown } from './providers/hook/hermes/constants.js';
 import {
   claudeProvider,
@@ -250,6 +253,13 @@ async function main(): Promise<void> {
 
   try {
     // Create runtime first (before server.start, so we can pass it in)
+    // Adopted hooks-only sessions are named after their cwd's basename, which
+    // is an unreadable dot-directory for Hermes (`/root/.hermes` → `.hermes`).
+    // Resolve to the Directory the operator registered instead.
+    setDirectoryNameResolver(({ cwd, projectDir }: { cwd?: string; projectDir?: string }) =>
+      matchDirectoryNameForPath(cwd || projectDir || '', [hostDirectory()]),
+    );
+
     const runtime = new AgentRuntime(store, claudeProvider);
 
     // Wire hook events: HTTP POST -> runtime -> hookEventHandler -> agents
