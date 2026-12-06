@@ -10,6 +10,7 @@
 
 import { DatabaseSync } from 'node:sqlite';
 
+import * as fs from 'fs';
 import * as path from 'path';
 
 import { AgentRuntime } from './agentRuntime.js';
@@ -265,7 +266,30 @@ async function main(): Promise<void> {
     const hermesHomeDir =
       process.env['HERMES_HOME'] || path.join(process.env['HOME'] || '', '.hermes');
     const cacheNama = new Map<string, { nama: string; at: number }>();
+    // Operator-chosen names win over anything Hermes reports: a small JSON map
+    // (session id → label) the user can edit by hand or ask the agent to write.
+    const berkasNama = path.join(
+      process.env['PIXEL_AGENTS_HOME'] || path.join(process.env['HOME'] || '', '.pixel-agents'),
+      'names.json',
+    );
+    let petaNama: Record<string, string> = {};
+    let mtimeNama = 0;
+    const bacaAlias = (): Record<string, string> => {
+      try {
+        const st = fs.statSync(berkasNama);
+        if (st.mtimeMs !== mtimeNama) {
+          petaNama = JSON.parse(fs.readFileSync(berkasNama, 'utf-8')) as Record<string, string>;
+          mtimeNama = st.mtimeMs;
+        }
+      } catch {
+        petaNama = {};
+        mtimeNama = 0;
+      }
+      return petaNama;
+    };
     const namaSesi = (id: string): string | undefined => {
+      const alias = bacaAlias()[id];
+      if (alias) return alias;
       const kini = Date.now();
       const cache = cacheNama.get(id);
       if (cache && kini - cache.at < 30_000) return cache.nama || undefined;
