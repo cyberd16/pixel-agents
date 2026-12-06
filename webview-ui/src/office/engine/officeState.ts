@@ -722,6 +722,15 @@ export class OfficeState {
     return true;
   }
 
+  /** Kirim karakter kembali ke kursinya sendiri (dipakai koreografi). */
+  sendHome(agentId: number): boolean {
+    const ch = this.characters.get(agentId);
+    if (!ch || !ch.seatId) return false;
+    const seat = this.seats.get(ch.seatId);
+    if (!seat) return false;
+    return this.walkToTile(agentId, seat.seatCol, seat.seatRow);
+  }
+
   /** Create a sub-agent character with the parent's palette. Returns the sub-agent ID. */
   addSubagent(parentAgentId: number, parentToolId: string): number {
     const key = `${parentAgentId}:${parentToolId}`;

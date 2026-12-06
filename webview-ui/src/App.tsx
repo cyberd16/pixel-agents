@@ -32,6 +32,7 @@ import { useTerminalDrawer } from './hooks/useTerminalDrawer.js';
 import { resolveLaunchProviderId } from './launchProvider.js';
 import { MobileShell } from './mobile/MobileShell.js';
 import { useMobileShell } from './mobile/useMobileShell.js';
+import { installChoreo } from './office/choreo.js';
 import { OfficeCanvas } from './office/components/OfficeCanvas.js';
 import { ToolOverlay } from './office/components/ToolOverlay.js';
 import { EditorState } from './office/editor/editorState.js';
@@ -406,6 +407,9 @@ function App() {
   }, []);
 
   const officeState = getOfficeState();
+  useEffect(() => {
+    installChoreo(() => officeStateRef.current);
+  }, []);
 
   // Merged set of Directories the Areas dropdown can map: host-contributed ones plus
   // every distinct Directory an agent has run in this session (deduped by name; name
