@@ -297,14 +297,18 @@ async function main(): Promise<void> {
       try {
         const db = new DatabaseSync(path.join(hermesHomeDir, 'state.db'), { readOnly: true });
         const row = db
-          .prepare("SELECT COALESCE(display_name, source, '') AS n FROM sessions WHERE id = ?")
-          .get(id) as { n?: string } | undefined;
+          .prepare(
+            "SELECT COALESCE(display_name, source, '') AS n, parent_session_id AS induk FROM sessions WHERE id = ?",
+          )
+          .get(id) as { n?: string; induk?: string | null } | undefined;
         db.close();
         nama = (row?.n ?? '').trim();
-        // `local` is Hermes' generic source for CLI runs — give it a distinct,
-        // readable label instead of several characters all called "local".
-        if (['local', 'oneshot', 'cron', 'batch', 'subagent'].includes(nama)) {
-          nama = 'CLI ' + id.slice(-4);
+        // Delegated work (delegate_task children) and server-side runs would
+        // otherwise all read "local"; give them the operator's vocabulary.
+        if (row?.induk) {
+          nama = 'Delegasi';
+        } else if (['local', 'oneshot', 'cron', 'batch', 'subagent'].includes(nama)) {
+          nama = 'Wakil CEO';
         }
       } catch {
         /* tanpa nama: jatuh ke Directory */
