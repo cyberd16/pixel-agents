@@ -36,6 +36,7 @@ import { FileStateAdapter } from './fileStateAdapter.js';
 import { setDirectoryNameResolver } from './fileWatcher.js';
 import { hostDirectory } from './hostDirectory.js';
 import { setSilentSessionsShown } from './providers/hook/hermes/constants.js';
+import { openHermesStore } from './providers/hook/hermes/hermesSessionStore.js';
 import {
   claudeProvider,
   copyHookScript,
@@ -261,6 +262,43 @@ async function main(): Promise<void> {
     );
 
     const runtime = new AgentRuntime(store, claudeProvider);
+
+    // Seed the office from Hermes' live sessions so the room is populated the
+    // moment the page opens. Hooks only fire while a session is producing
+    // events, so a quiet conversation would otherwise leave an empty room
+    // until its next tool call. Only sessions active in the last 10 minutes are
+    // seeded — older rows are history, and importing them would flood the
+    // office with ghosts.
+    try {
+      if (process.env['PIXEL_HERMES_SEED'] !== '0') {
+        const home = process.env['HERMES_HOME'] || path.join(process.env['HOME'] || '', '.hermes');
+        const store2 = openHermesStore(home);
+        if (store2) {
+          const segar = store2
+            .listLiveSessions()
+            .filter((s) => Date.now() - s.lastActivityMs < 10 * 60_000);
+          for (const s of segar) {
+            runtime.handleHookEvent('hermes', {
+              hook_event_name: 'pre_tool_call',
+              session_id: s.id,
+              cwd: s.cwd || '',
+              tool_name: 'read_file',
+            });
+            runtime.handleHookEvent('hermes', {
+              hook_event_name: 'post_tool_call',
+              session_id: s.id,
+              cwd: s.cwd || '',
+              tool_name: 'read_file',
+            });
+          }
+          store2.close();
+          if (segar.length)
+            console.log(`[Pixel Agents] seeded ${segar.length} sesi Hermes yang masih aktif`);
+        }
+      }
+    } catch (e) {
+      console.warn('[Pixel Agents] seed sesi Hermes gagal:', e);
+    }
 
     // Wire hook events: HTTP POST -> runtime -> hookEventHandler -> agents
     server.onHookEvent((providerId, event) => {

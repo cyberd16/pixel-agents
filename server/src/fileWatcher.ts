@@ -1495,6 +1495,9 @@ export function startStaleExternalAgentCheck(
 
     for (const [id, agent] of agents) {
       if (!agent.isExternal) continue;
+      // Hooks-only agents (Hermes) have no transcript file at all: statSync('')
+      // throws, and the sweep would delete every live character between turns.
+      if (agent.hooksOnly || !agent.jsonlFile) continue;
 
       // Only despawn if the JSONL file has been deleted from disk.
       // Inactive external agents stay alive so they can resume when
