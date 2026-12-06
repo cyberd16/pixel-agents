@@ -340,6 +340,33 @@ export class HookEventHandler {
       const hasUnregisteredAgents = [...this.agents.values()].some(
         (a) => a.sessionId && !this.sessionRouter.hasSession(a.sessionId),
       );
+      // A gateway session that was already open when hooks were installed never
+      // emits SessionStart, so its tool events land here with a real session id
+      // and no pending entry. Providers that stage path-less sessions (Hermes)
+      // can be adopted straight from activity: the Directory/Watch-All policy is
+      // still applied by onExternalSessionDetected below, so this widens nothing
+      // the normal path would have refused.
+      // Only activity events adopt implicitly: SessionStart already returned
+      // above (it stages), and a SessionEnd for an unknown session is noise.
+      const isActivityEvent = normEvent.kind !== 'sessionEnd';
+      if (!isPending && !hasBuffered && isActivityEvent && provider.stagesPathlessSessions) {
+        const cwdForAdopt = typeof event.cwd === 'string' ? event.cwd : '';
+        if (debug)
+          console.log(
+            `[Pixel Agents] Hook: ${eventName} adopted unknown session ${event.session_id.slice(0, 8)}... (implicit start, cwd=${cwdForAdopt || '-'})`,
+          );
+        this.lifecycleCallbacks.onExternalSessionDetected?.(
+          event.session_id,
+          undefined,
+          cwdForAdopt,
+        );
+        // Replay only once the agent actually exists, otherwise an adoption
+        // the policy refused would loop back into this same branch.
+        if (this.sessionRouter.resolve(event.session_id) !== undefined) {
+          this.handleEvent(providerId, event);
+        }
+        return;
+      }
       if (isPending || hasBuffered || hasUnregisteredAgents) {
         if (debug)
           console.log(
