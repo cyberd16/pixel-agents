@@ -25,6 +25,9 @@ interface BottomToolbarProps {
   /** Launchable providers (server-reported). 0/1 entries: no choice UI; >1:
    *  the drawer header cycles through them, persisted per device. */
   launchProviders: LaunchProviderOption[];
+  /** Opens the Hermes session detail panel (read-only transcript view). */
+  onOpenHermes: () => void;
+  isHermesOpen: boolean;
 }
 
 export function BottomToolbar({
@@ -38,6 +41,8 @@ export function BottomToolbar({
   terminalAvailable,
   terminalUnavailableReason,
   launchProviders,
+  onOpenHermes,
+  isHermesOpen,
 }: BottomToolbarProps) {
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
   const launchRef = useRef<HTMLDivElement>(null);
@@ -134,6 +139,13 @@ export function BottomToolbar({
         title="Edit office layout"
       >
         Layout
+      </Button>
+      <Button
+        variant={isHermesOpen ? 'active' : 'default'}
+        onClick={onOpenHermes}
+        title="Detail sesi Hermes (baca saja)"
+      >
+        Hermes
       </Button>
       <Button
         variant={isSettingsOpen ? 'active' : 'default'}

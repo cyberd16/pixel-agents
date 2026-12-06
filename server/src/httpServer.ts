@@ -1,3 +1,5 @@
+import { timingSafeEqual } from 'node:crypto';
+
 import fastifyCors from '@fastify/cors';
 import fastifyStatic from '@fastify/static';
 import fastifyWebsocket from '@fastify/websocket';
@@ -18,6 +20,7 @@ import {
   WS_CLOSE_FORBIDDEN_ORIGIN,
   WS_CLOSE_UNAUTHORIZED,
 } from './constants.js';
+import { hermesSessionDetail, listHermesSessions } from './hermesSessionDetail.js';
 import type { PtySessionManager } from './terminal/ptySessionManager.js';
 import { registerTerminalRoutes } from './terminal/terminalRoutes.js';
 import type { AgentState } from './types.js';
@@ -116,6 +119,7 @@ export async function createHttpServer(options: HttpServerOptions): Promise<Http
     allowedHostnames,
     ptyManager: options.ptyManager,
   });
+  registerHermesSessionRoutes(app, options);
 
   // ── Listen ──────────────────────────────────────────────────
 
@@ -124,6 +128,39 @@ export async function createHttpServer(options: HttpServerOptions): Promise<Http
   const port = typeof address === 'object' ? (address?.port ?? 0) : 0;
 
   return { app, port };
+}
+
+// ── Hermes session detail ───────────────────────────────────────
+
+/** Constant-time compare so the token cannot be guessed byte by byte. */
+function tokenMatches(given: unknown, expected: string): boolean {
+  if (typeof given !== 'string' || given.length !== expected.length) return false;
+  return timingSafeEqual(Buffer.from(given), Buffer.from(expected));
+}
+
+/**
+ * Read-only views onto Hermes' session store, for the office's detail panel.
+ * Same privilege rule as the terminal routes: the URL token is the credential,
+ * so a watch-only visitor (no token) cannot read transcripts.
+ */
+function registerHermesSessionRoutes(app: FastifyInstance, options: HttpServerOptions): void {
+  app.get<{ Querystring: { token?: string } }>('/api/hermes/sessions', async (request, reply) => {
+    if (!tokenMatches(request.query.token, options.token)) {
+      return reply.code(401).send({ error: 'unauthorized' });
+    }
+    return { sessions: listHermesSessions() };
+  });
+
+  app.get<{ Querystring: { id?: string; token?: string } }>(
+    '/api/hermes/session',
+    async (request, reply) => {
+      if (!tokenMatches(request.query.token, options.token)) {
+        return reply.code(401).send({ error: 'unauthorized' });
+      }
+      const id = request.query.id ?? '';
+      return hermesSessionDetail(id);
+    },
+  );
 }
 
 // ── Health ──────────────────────────────────────────────────────
