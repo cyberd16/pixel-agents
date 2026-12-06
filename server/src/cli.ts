@@ -8,6 +8,8 @@
  * Each connecting WebSocket client receives the full state on webviewReady.
  */
 
+import { DatabaseSync } from 'node:sqlite';
+
 import * as path from 'path';
 
 import { AgentRuntime } from './agentRuntime.js';
@@ -257,8 +259,39 @@ async function main(): Promise<void> {
     // Adopted hooks-only sessions are named after their cwd's basename, which
     // is an unreadable dot-directory for Hermes (`/root/.hermes` → `.hermes`).
     // Resolve to the Directory the operator registered instead.
-    setDirectoryNameResolver(({ cwd, projectDir }: { cwd?: string; projectDir?: string }) =>
-      matchDirectoryNameForPath(cwd || projectDir || '', [hostDirectory()]),
+    // Character label: the Hermes session's own name ("Randomize", "RKAS-ai"),
+    // falling back to the registered Directory for anything else. Cached for
+    // 30s because adoption can happen several times per turn.
+    const hermesHomeDir =
+      process.env['HERMES_HOME'] || path.join(process.env['HOME'] || '', '.hermes');
+    const cacheNama = new Map<string, { nama: string; at: number }>();
+    const namaSesi = (id: string): string | undefined => {
+      const kini = Date.now();
+      const cache = cacheNama.get(id);
+      if (cache && kini - cache.at < 30_000) return cache.nama || undefined;
+      let nama = '';
+      try {
+        const db = new DatabaseSync(path.join(hermesHomeDir, 'state.db'), { readOnly: true });
+        const row = db
+          .prepare("SELECT COALESCE(display_name, source, '') AS n FROM sessions WHERE id = ?")
+          .get(id) as { n?: string } | undefined;
+        db.close();
+        nama = (row?.n ?? '').trim();
+        // `local` is Hermes' generic source for CLI runs — give it a distinct,
+        // readable label instead of several characters all called "local".
+        if (['local', 'oneshot', 'cron', 'batch', 'subagent'].includes(nama)) {
+          nama = 'CLI ' + id.slice(-4);
+        }
+      } catch {
+        /* tanpa nama: jatuh ke Directory */
+      }
+      cacheNama.set(id, { nama, at: kini });
+      return nama || undefined;
+    };
+    setDirectoryNameResolver(
+      ({ cwd, projectDir, sessionId }: { cwd?: string; projectDir?: string; sessionId?: string }) =>
+        (sessionId ? namaSesi(sessionId) : undefined) ??
+        matchDirectoryNameForPath(cwd || projectDir || '', [hostDirectory()]),
     );
 
     const runtime = new AgentRuntime(store, claudeProvider);
@@ -281,13 +314,15 @@ async function main(): Promise<void> {
             runtime.handleHookEvent('hermes', {
               hook_event_name: 'pre_tool_call',
               session_id: s.id,
-              cwd: s.cwd || '',
+              // Gateway rows carry no cwd; the Directory policy needs one, so
+              // fall back to HERMES_HOME (resolves to the Server Directory).
+              cwd: s.cwd || hermesHomeDir,
               tool_name: 'read_file',
             });
             runtime.handleHookEvent('hermes', {
               hook_event_name: 'post_tool_call',
               session_id: s.id,
-              cwd: s.cwd || '',
+              cwd: s.cwd || hermesHomeDir,
               tool_name: 'read_file',
             });
           }

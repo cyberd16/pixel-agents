@@ -599,6 +599,8 @@ export function setHookProvider(provider: HookProvider): void {
 export type DirectoryNameResolver = (ctx: {
   cwd?: string;
   projectDir?: string;
+  /** Session whose character label is being resolved (hooks-only providers). */
+  sessionId?: string;
 }) => string | undefined;
 
 let directoryNameResolver: DirectoryNameResolver | null = null;
@@ -1070,7 +1072,7 @@ export function adoptExternalSessionFromHook(
     // Hooks-only provider (OpenCode, Copilot): no transcript file, all state from hooks
     const id = nextAgentIdRef.current++;
     const directoryName =
-      directoryNameResolver?.({ cwd }) ?? (cwd ? path.basename(cwd) : undefined);
+      directoryNameResolver?.({ cwd, sessionId }) ?? (cwd ? path.basename(cwd) : undefined);
     const agent = createAgentState({
       id,
       sessionId,
