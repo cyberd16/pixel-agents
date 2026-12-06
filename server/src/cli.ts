@@ -208,6 +208,64 @@ function reportTerminalStatus(
 
 // ── Main ──────────────────────────────────────────────────────
 
+/**
+ * Every enabled Hermes cron job becomes a standing character named
+ * "Manajer <job>". Cron jobs emit no session events, so they are seeded once at
+ * startup through the normal adoption path and left idle in the Cron room.
+ */
+function seedCronManagers(runtime: AgentRuntime, hermesHome: string): number {
+  const berkas = path.join(hermesHome, 'cron', 'jobs.json');
+  if (!fs.existsSync(berkas)) return 0;
+  const isi = JSON.parse(fs.readFileSync(berkas, 'utf-8')) as {
+    jobs?: Array<Record<string, unknown>>;
+  };
+  const pekerjaan = (isi.jobs ?? []).filter((j) => j['enabled'] !== false && j['id']);
+  if (!pekerjaan.length) return 0;
+
+  const homePixel =
+    process.env['PIXEL_AGENTS_HOME'] || path.join(process.env['HOME'] || '', '.pixel-agents');
+  const berkasNama = path.join(homePixel, 'names.json');
+  const berkasConfig = path.join(homePixel, 'config.json');
+  let petaNama: Record<string, string> = {};
+  try {
+    petaNama = JSON.parse(fs.readFileSync(berkasNama, 'utf-8')) as Record<string, string>;
+  } catch {
+    petaNama = {};
+  }
+  let konfigurasi: Record<string, unknown> | null = null;
+  try {
+    konfigurasi = JSON.parse(fs.readFileSync(berkasConfig, 'utf-8')) as Record<string, unknown>;
+  } catch {
+    konfigurasi = null;
+  }
+
+  let jumlah = 0;
+  for (const j of pekerjaan) {
+    const id = 'cron:' + String(j['id']);
+    const label = 'Manajer ' + String(j['name'] ?? j['id']).slice(0, 26);
+    petaNama[id] = label;
+    const standalone = (konfigurasi as { standalone?: Record<string, unknown> } | null)?.standalone;
+    if (standalone) {
+      const peta = (standalone['areaMappings'] ?? {}) as Record<string, string[]>;
+      peta[label] = ['Kantor Cron'];
+      standalone['areaMappings'] = peta;
+    }
+    for (const namaEvent of ['pre_tool_call', 'post_tool_call']) {
+      runtime.handleHookEvent('hermes', {
+        hook_event_name: namaEvent,
+        session_id: id,
+        cwd: hermesHome,
+        tool_name: 'read_file',
+      });
+    }
+    jumlah++;
+  }
+
+  fs.writeFileSync(berkasNama, JSON.stringify(petaNama, null, 1));
+  if (konfigurasi) fs.writeFileSync(berkasConfig, JSON.stringify(konfigurasi, null, 2));
+  return jumlah;
+}
+
 async function main(): Promise<void> {
   let args: CliArgs;
   try {
@@ -357,6 +415,19 @@ async function main(): Promise<void> {
           store2.close();
           if (segar.length)
             console.log(`[Pixel Agents] seeded ${segar.length} sesi Hermes yang masih aktif`);
+
+          // Cron jobs get a standing character named "Manajer <job>", so the
+          // scheduled side of the fleet is visible even while it sleeps.
+          // Adoption callbacks are wired once the server starts, so give the
+          // runtime a moment before replaying the cron characters.
+          setTimeout(() => {
+            try {
+              const jumlahCron = seedCronManagers(runtime, hermesHomeDir);
+              if (jumlahCron) console.log(`[Pixel Agents] seeded ${jumlahCron} manajer cron`);
+            } catch (e) {
+              console.warn('[Pixel Agents] seed cron gagal:', e);
+            }
+          }, 4000);
         }
       }
     } catch (e) {
