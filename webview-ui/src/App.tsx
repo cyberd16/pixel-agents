@@ -8,6 +8,7 @@ import { ConnectionIndicator } from './components/ConnectionIndicator.js';
 import { DebugView } from './components/DebugView.js';
 import { DirectoryModal } from './components/DirectoryModal.js';
 import { EditActionBar } from './components/EditActionBar.js';
+import { HermesSessionModal } from './components/HermesSessionModal.js';
 import { IntroBubble } from './components/IntroBubble.js';
 import { LaunchRejectionToast } from './components/LaunchRejectionToast.js';
 import { MigrationNotice } from './components/MigrationNotice.js';
@@ -136,6 +137,7 @@ function App() {
 
   const [isChangelogOpen, setIsChangelogOpen] = useState(false);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+  const [isHermesOpen, setIsHermesOpen] = useState(false);
   const [isHooksInfoOpen, setIsHooksInfoOpen] = useState(false);
   const [hooksTooltipDismissed, setHooksTooltipDismissed] = useState(false);
   const [isDebugMode, setIsDebugMode] = useState(false);
@@ -680,6 +682,8 @@ function App() {
           terminalAvailable={terminalAvailable}
           terminalUnavailableReason={terminalUnavailableReason}
           launchProviders={launchableProviders}
+          onOpenHermes={() => setIsHermesOpen((v) => !v)}
+          isHermesOpen={isHermesOpen}
         />
       )}
 
@@ -853,6 +857,8 @@ function App() {
         onDelete={directoryEditor.remove}
         onClose={directoryEditor.close}
       />
+
+      {isHermesOpen && <HermesSessionModal onClose={() => setIsHermesOpen(false)} />}
 
       <ChangelogModal
         isOpen={isChangelogOpen}
